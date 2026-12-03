@@ -12,3 +12,5 @@ cloudstream {
 dependencies {
     add("testImplementation", "junit:junit:4.13.2")
 }
+
+// Rebuild published package after restoring the stable v38 provider.
