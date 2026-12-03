@@ -37,8 +37,6 @@ class Anizium : MainAPI() {
         MainPageData("Öne Çıkanlar", "home:top"),
         MainPageData("Popüler Animeler", "home:middle"),
         MainPageData("Gündemdeki Animeler", "home:lower"),
-        MainPageData("Özel Listeler", "home:special"),
-        MainPageData("Takvim / Yakında Gelecekler", "/page/calendar"),
         MainPageData("Aksiyon", "genre:Aksiyon"),
         MainPageData("Macera", "genre:Macera"),
         MainPageData("Komedi", "genre:Komedi"),
@@ -164,13 +162,10 @@ class Anizium : MainAPI() {
             root, "name_tr", "nameTr", "name", "title", "animeName", "anime_name",
             "original_name", "originalName", "name_jp", "nameJp",
         ) ?: return null
-        val poster = imageUrl(
-            root,
-            "poster", "posterUrl", "poster_url", "poster_link", "posterLink", "poster_path", "posterPath",
-            "image", "imageUrl", "image_url", "image_link", "imageLink", "image_path", "imagePath", "img",
-            "thumbnail", "thumbnail_url", "thumbnailUrl", "thumb", "cover", "coverUrl", "cover_url",
-            "cover_image", "coverImage", "mobile_poster_link", "mobilePosterLink", "anime_poster", "animePoster",
-            "banner", "banner_url", "bannerUrl", "details_banner", "detailsBanner", "banner_link",
+        val poster = AniziumApi.text(
+            root, "poster", "posterUrl", "poster_url", "image", "cover", "coverUrl", "cover_url",
+            "mobile_poster_link", "mobilePosterLink", "anime_poster", "animePoster",
+            "banner", "details_banner", "banner_link",
         )
         val plot = AniziumApi.text(root, "overview", "overview_short", "overviewShort", "description", "synopsis", "summary")
         val year = AniziumApi.int(root, "year", "release_year", "releaseYear")
@@ -317,42 +312,6 @@ class Anizium : MainAPI() {
         return AniziumApi.findFirstArray(root)
     }
 
-    /**
-     * Anizium home/calendar payloads have used several poster field names and,
-     * in some responses, wrapped the URL in an image object. Resolve both forms
-     * before CloudStream builds the home-page card.
-     */
-    internal fun imageUrl(node: JsonNode?, vararg names: String): String? {
-        if (node == null) return null
-        fun readImage(value: JsonNode?, depth: Int = 0): String? {
-            if (value == null || value.isNull || depth > 4) return null
-            if (value.isTextual || value.isNumber) {
-                return value.asText().trim().takeIf {
-                    it.isNotBlank() && it.lowercase() !in setOf("null", "none", "undefined")
-                }
-            }
-            if (value.isArray) {
-                for (entry in value) readImage(entry, depth + 1)?.let { return it }
-            }
-            if (value.isObject) {
-                for (key in listOf("url", "src", "link", "path", "image_url", "imageUrl", "original", "large", "medium", "value", "file")) {
-                    readImage(value.get(key), depth + 1)?.let { return it }
-                }
-            }
-            return null
-        }
-
-        val raw = names.asSequence().mapNotNull { readImage(node.get(it)) }.firstOrNull() ?: return null
-        val value = raw.trim()
-        return when {
-            value.startsWith("https://", true) || value.startsWith("http://", true) -> value
-            value.startsWith("//") -> "https:$value"
-            value.startsWith("/") -> AniziumApi.WEB.trimEnd('/') + value
-            value.startsWith("data:image/", true) -> value
-            else -> AniziumApi.WEB.trimEnd('/') + "/" + value.trimStart('/')
-        }
-    }
-
     private fun JsonNode.asSearchResponse(): SearchResponse? {
         val source = listOf("anime", "show", "series", "item", "content").asSequence()
             .mapNotNull { get(it) }.firstOrNull { it.isObject } ?: this
@@ -369,14 +328,15 @@ class Anizium : MainAPI() {
             this, "content_id", "contentId", "ID", "id", "animeId", "anime_id", "slug", "animeSlug", "anime_slug",
         ) ?: return null
         val href = if (id.startsWith("http")) id else "$mainUrl/anime/$id"
-        val imageFields = arrayOf(
-            "poster", "posterUrl", "poster_url", "poster_link", "posterLink", "poster_path", "posterPath",
-            "image", "imageUrl", "image_url", "image_link", "imageLink", "image_path", "imagePath", "img",
-            "thumbnail", "thumbnail_url", "thumbnailUrl", "thumb", "cover", "coverUrl", "cover_url",
-            "cover_image", "coverImage", "mobile_poster_link", "mobilePosterLink", "anime_poster", "animePoster",
-            "banner", "banner_url", "bannerUrl", "details_banner", "detailsBanner", "banner_link",
+        val poster = AniziumApi.text(
+            source, "poster", "posterUrl", "poster_url", "image", "cover", "coverUrl", "cover_url",
+            "mobile_poster_link", "mobilePosterLink", "anime_poster", "animePoster", "banner",
+            "details_banner", "banner_link",
+        ) ?: AniziumApi.text(
+            this, "poster", "posterUrl", "poster_url", "image", "cover", "coverUrl", "cover_url",
+            "mobile_poster_link", "mobilePosterLink", "anime_poster", "animePoster", "banner",
+            "details_banner", "banner_link",
         )
-        val poster = imageUrl(source, *imageFields) ?: imageUrl(this, *imageFields)
         val type = (AniziumApi.text(
             source, "content_type", "contentType", "type", "mediaType", "media_type", "anime_type",
         ) ?: AniziumApi.text(
