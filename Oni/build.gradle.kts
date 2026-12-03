@@ -1,7 +1,7 @@
-// v37: playback reliability, safe source headers and parser regression tests.
-version = 37
+// v38: official API host priority, home sections and multi-server source requests.
+version = 38
 cloudstream {
-    description = "Anizium provider - verified embed success, safe playback headers and parser regression tests"
+    description = "Anizium provider - official API host, home/catalog parsing and multi-server playback sources"
     authors = listOf("kerimmkirac", "ByAyzen", "anisector")
     status = 1
     tvTypes = listOf("Anime", "AnimeMovie")
