@@ -37,6 +37,8 @@ class Anizium : MainAPI() {
         MainPageData("Öne Çıkanlar", "home:top"),
         MainPageData("Popüler Animeler", "home:middle"),
         MainPageData("Gündemdeki Animeler", "home:lower"),
+        MainPageData("Özel Listeler", "home:special"),
+        MainPageData("Takvim / Yakında Gelecekler", "/page/calendar"),
         MainPageData("Aksiyon", "genre:Aksiyon"),
         MainPageData("Macera", "genre:Macera"),
         MainPageData("Komedi", "genre:Komedi"),
