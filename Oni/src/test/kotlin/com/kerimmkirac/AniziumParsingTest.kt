@@ -59,17 +59,6 @@ class AniziumParsingTest {
     }
 
     @Test
-    fun `home and calendar artwork aliases resolve absolute and nested image urls`() {
-        val posterLink = mapper.readTree("""{"poster_link":"/uploads/posters/anime-1.jpg"}""")
-        val nestedImage = mapper.readTree("""{"image":{"url":"//cdn.anizium.co/posters/anime-2.webp"}}""")
-        val banner = mapper.readTree("""{"details_banner":{"src":"banners/anime-3.jpg"}}""")
-
-        assertEquals("https://anizium.co/uploads/posters/anime-1.jpg", provider.imageUrl(posterLink, "poster", "poster_link"))
-        assertEquals("https://cdn.anizium.co/posters/anime-2.webp", provider.imageUrl(nestedImage, "image"))
-        assertEquals("https://anizium.co/banners/anime-3.jpg", provider.imageUrl(banner, "details_banner"))
-    }
-
-    @Test
     fun `pagination respects explicit last page metadata`() {
         val pageTwo = mapper.readTree("""{"pagination":{"currentPage":2,"totalPages":3}}""")
         val pageThree = mapper.readTree("""{"pagination":{"currentPage":3,"totalPages":3}}""")

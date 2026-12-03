@@ -1,7 +1,7 @@
-// v39: home and calendar artwork mapping with v38 playback preserved.
-version = 39
+// v40: restore working v38 provider and remove broken home sections.
+version = 40
 cloudstream {
-    description = "Anizium provider - home/calendar artwork parsing and multi-server playback sources"
+    description = "Anizium provider - stable v38 API and playback with simplified home page"
     authors = listOf("kerimmkirac", "ByAyzen", "anisector")
     status = 1
     tvTypes = listOf("Anime", "AnimeMovie")
