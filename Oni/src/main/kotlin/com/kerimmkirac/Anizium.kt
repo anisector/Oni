@@ -140,10 +140,18 @@ class Anizium : MainAPI() {
             ?: url.substringAfterLast('/').substringBefore('?').takeIf { it.isNotBlank() }
             ?: return null
         val encoded = AniziumApi.encode(animeId)
-        val node = AniziumApi.firstJson(
+        val detailCandidates = listOf(
             "/anime/get?id=$encoded",
+            "/anime/series?id=$encoded",
             "/anime/get?anime_id=$encoded",
-        ) ?: return null
+            "/anime/series?anime_id=$encoded",
+        ).mapNotNull { AniziumApi.getJson(it) }
+        val node = detailCandidates.firstOrNull { candidate ->
+            val candidateRoot = AniziumApi.unwrap(candidate)
+            AniziumApi.text(
+                candidateRoot, "name_tr", "nameTr", "name", "title", "animeName", "anime_name", "name_jp", "nameJp",
+            ) != null
+        } ?: return null
         val root = AniziumApi.unwrap(node)
 
         val title = AniziumApi.text(
@@ -188,12 +196,14 @@ class Anizium : MainAPI() {
         val seasons = collectArrays(root, "seasons", "seasonsArray", "season_list", "seasonList")
 
         for (seasonNode in seasons) {
-            val seasonNo = AniziumApi.int(seasonNode, "number", "season", "seasonNumber", "season_number") ?: 1
+            val seasonNo = AniziumApi.int(
+                seasonNode, "number", "season", "seasonNumber", "season_number", "sNum",
+            ) ?: 1
             for (ep in episodeNodes(seasonNode)) addEpisode(out, seen, ep, animeId, tmdb, seasonNo)
         }
         if (out.isEmpty()) {
             for (ep in episodeNodes(root)) {
-                val seasonNo = AniziumApi.int(ep, "season", "seasonNumber", "season_number") ?: 1
+                val seasonNo = AniziumApi.int(ep, "season", "seasonNumber", "season_number", "sNum") ?: 1
                 addEpisode(out, seen, ep, animeId, tmdb, seasonNo)
             }
         }
@@ -204,7 +214,7 @@ class Anizium : MainAPI() {
         val direct = collectArrays(node, "episodes", "episode_list", "episodeList")
         if (direct.isNotEmpty()) return direct
         return collectArrays(node, "items", "data", "list").filter {
-            AniziumApi.int(it, "episode", "episodeNumber", "episode_number", "number") != null ||
+            AniziumApi.int(it, "episode", "episodeNumber", "episode_number", "episodeNo", "number") != null ||
                 AniziumApi.text(it, "episodeId", "episode_id") != null
         }
     }
