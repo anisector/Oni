@@ -2,7 +2,7 @@
   {
     "url": "https://raw.githubusercontent.com/anisector/Oni/refs/heads/main/Anizium.cs3",
     "status": 1,
-    "version": 38,
+    "version": 39,
     "name": "Anizium",
     "internalName": "Anizium",
     "authors": [
@@ -11,7 +11,7 @@
       "anisector"
     ],
     "description": "Anizium current official app API routes CloudStream provider.",
-    "fileSize": 45262,
+    "fileSize": 46526,
     "repositoryUrl": "https://github.com/anisector/Oni",
     "language": "tr",
     "tvTypes": [
@@ -20,6 +20,6 @@
     ],
     "iconUrl": "https://anizium.co/assets/images/logo.png",
     "apiVersion": 1,
-    "fileHash": "sha256-5c9938ab93d64e0f755d93f37a66f8d5fa734300a600b2a93367d4cb023f07e0"
+    "fileHash": "sha256-ff23a7dda1e105b7dcc2f9cd269a4382635837d6613cc4dc974f7fee33098448"
   }
 ]
