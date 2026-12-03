@@ -457,8 +457,11 @@ class Anizium : MainAPI() {
         val hint = AniziumApi.text(item, "type", "kind", "source_type", "sourceType", "player_type", "playerType")
             ?.lowercase().orEmpty()
         val lower = link.lowercase()
+        val directMedia = Regex("\\.(m3u8|mpd|mp4|mkv|webm)(?:[?#]|$)", RegexOption.IGNORE_CASE).containsMatchIn(lower)
+        val aniziumPage = lower.contains("anizium.co/") && !directMedia
         return hint.contains("embed") || hint.contains("iframe") || hint.contains("player") ||
-            lower.contains("/embed/") || lower.contains("/embed?") || lower.contains("/player/") || lower.contains("/player?")
+            lower.contains("/embed/") || lower.contains("/embed?") || lower.contains("/player/") ||
+            lower.contains("/player?") || lower.contains("/watch/") || aniziumPage
     }
 
     internal fun detectLinkType(item: JsonNode, link: String): ExtractorLinkType {
@@ -478,9 +481,9 @@ class Anizium : MainAPI() {
             ?: headers.entries.firstOrNull { it.key.equals("referer", true) || it.key.equals("referrer", true) }?.value
         if (!explicit.isNullOrBlank()) return explicit
         if (link.contains("anizium.co", true) || link.contains("anizium.online", true)) {
-            Regex("^(https?://[^/]+)", RegexOption.IGNORE_CASE).find(link)?.groupValues?.getOrNull(1)?.let { return "$it/" }
+            return "${AniziumApi.LEGACY}/"
         }
-        return "$mainUrl/"
+        return "${AniziumApi.LEGACY}/"
     }
 
     internal fun safePlaybackHeaders(item: JsonNode): Map<String, String> {
