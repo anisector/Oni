@@ -480,9 +480,6 @@ class Anizium : MainAPI() {
         val explicit = AniziumApi.text(item, "referer", "referrer", "source_referer", "sourceReferer")
             ?: headers.entries.firstOrNull { it.key.equals("referer", true) || it.key.equals("referrer", true) }?.value
         if (!explicit.isNullOrBlank()) return explicit
-        if (link.contains("anizium.co", true) || link.contains("anizium.online", true)) {
-            return "${AniziumApi.LEGACY}/"
-        }
         return "${AniziumApi.LEGACY}/"
     }
 
