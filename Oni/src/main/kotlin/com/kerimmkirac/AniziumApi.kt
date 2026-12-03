@@ -14,22 +14,24 @@ object AniziumApi {
     private val mapper = jacksonObjectMapper()
 
     const val WEB = "https://anizium.co"
-    const val WEB_APP = "https://web.anizium.online"
-    const val ONLINE = "https://api.anizium.online"
+    const val WEB_APP = "https://x.anizium.co"
     const val API = "https://api.anizium.co"
+    const val ONLINE = "https://api.anizium.online"
     const val LEGACY = "https://x.anizium.co"
 
     private const val CF_TOKEN_KEY = "hlxjl1c2w281ax473rt1ofgrvhyjvi"
     private const val OFFICIAL_BROWSER_UA =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 
-    private data class RequestProfile(val device: String, val origin: String)
+    private data class RequestProfile(val device: String)
 
-    private val apiBases = listOf(ONLINE, API)
+    // The working WioAnime Anizium provider uses api.anizium.co with a browser
+    // device profile. Keep the newer .online host as a fallback only.
+    private val apiBases = listOf(API, ONLINE)
     private val officialProfiles = listOf(
-        RequestProfile("tv_app", WEB),
-        RequestProfile("android", WEB_APP),
-        RequestProfile("browser", WEB_APP),
+        RequestProfile("browser"),
+        RequestProfile("tv_app"),
+        RequestProfile("android"),
     )
 
     @Volatile
@@ -42,7 +44,6 @@ object AniziumApi {
         "Accept" to "application/json, text/javascript, */*; q=0.01",
         "Content-Type" to "application/json",
         "User-Agent" to OFFICIAL_BROWSER_UA,
-        "user-profile" to "null",
         "user-session" to "null",
         "language" to "tr",
         "site" to "main",
@@ -79,10 +80,7 @@ object AniziumApi {
         extra: Map<String, String> = emptyMap(),
     ): Map<String, String> = buildMap {
         putAll(baseHeaders)
-        put("Origin", profile.origin)
-        put("Referer", "${profile.origin}/")
         put("device", profile.device)
-        put("device_type", profile.device)
         if (cf) put("Cf-Control", cfControl())
         putAll(extra)
     }
