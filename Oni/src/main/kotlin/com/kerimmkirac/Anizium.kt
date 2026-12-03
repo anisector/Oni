@@ -34,7 +34,11 @@ class Anizium : MainAPI() {
 
     override val mainPage = listOf(
         MainPageData("Yeni Bölümler", "/page/last-added-episodes?page=%d"),
-        MainPageData("Top 100", "/page/top?platform=favorite&page=%d"),
+        MainPageData("Öne Çıkanlar", "home:top"),
+        MainPageData("Popüler Animeler", "home:middle"),
+        MainPageData("Gündemdeki Animeler", "home:lower"),
+        MainPageData("Özel Listeler", "home:special"),
+        MainPageData("Takvim / Yakında Gelecekler", "/page/calendar"),
         MainPageData("Aksiyon", "genre:Aksiyon"),
         MainPageData("Macera", "genre:Macera"),
         MainPageData("Komedi", "genre:Komedi"),
@@ -45,19 +49,23 @@ class Anizium : MainAPI() {
     )
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse? {
-        val path = if (request.data.startsWith("genre:")) {
-            val genreName = request.data.substringAfter("genre:")
-            val id = resolveGenreId(genreName)
-                ?: return newHomePageResponse(request.name, emptyList(), hasNext = false)
-            "/page/catalog?id=${AniziumApi.encode(id)}&type=genre&page=$page"
-        } else {
-            request.data.replace("%d", page.toString())
+        val homeSection = request.data.takeIf { it.startsWith("home:") }?.substringAfter("home:")
+        val path = when {
+            homeSection != null -> "/page/home"
+            request.data.startsWith("genre:") -> {
+                val genreName = request.data.substringAfter("genre:")
+                val id = resolveGenreId(genreName)
+                    ?: return newHomePageResponse(request.name, emptyList(), hasNext = false)
+                "/page/catalog?id=${AniziumApi.encode(id)}&type=genre&page=$page"
+            }
+            else -> request.data.replace("%d", page.toString())
         }
 
         val node = AniziumApi.getJson(path)
             ?: return newHomePageResponse(request.name, emptyList(), hasNext = false)
         val root = AniziumApi.unwrap(node)
-        val items = extractItems(root).mapNotNull { it.asSearchResponse() }.distinctBy { it.url }
+        val sectionRoot = homeSection?.let { homeSectionNode(root, it) } ?: root
+        val items = extractItems(sectionRoot).mapNotNull { it.asSearchResponse() }.distinctBy { it.url }
         val signature = items.joinToString("|") { it.url }
         val previous = pageSignatures["${request.data}:${page - 1}"]
         if (page > 1 && signature.isNotBlank() && signature == previous) {
@@ -70,6 +78,17 @@ class Anizium : MainAPI() {
             items,
             hasNext = items.isNotEmpty() && hasNextPage(node, root, page),
         )
+    }
+
+    private fun homeSectionNode(root: JsonNode, section: String): JsonNode {
+        val keys = when (section.lowercase()) {
+            "top" -> listOf("settlement_top", "top", "featured")
+            "middle" -> listOf("settlement_middle", "middle", "popular")
+            "lower" -> listOf("settlement_lower", "lower", "trending")
+            "special" -> listOf("special_list", "special", "specialList")
+            else -> emptyList()
+        }
+        return keys.asSequence().mapNotNull { root.get(it) }.firstOrNull() ?: root
     }
 
     private suspend fun resolveGenreId(name: String): String? {
@@ -128,11 +147,13 @@ class Anizium : MainAPI() {
         val root = AniziumApi.unwrap(node)
 
         val title = AniziumApi.text(
-            root, "name", "title", "animeName", "anime_name", "original_name", "originalName", "name_jp", "nameJp",
+            root, "name_tr", "nameTr", "name", "title", "animeName", "anime_name",
+            "original_name", "originalName", "name_jp", "nameJp",
         ) ?: return null
         val poster = AniziumApi.text(
             root, "poster", "posterUrl", "poster_url", "image", "cover", "coverUrl", "cover_url",
             "mobile_poster_link", "mobilePosterLink", "anime_poster", "animePoster",
+            "banner", "details_banner", "banner_link",
         )
         val plot = AniziumApi.text(root, "overview", "overview_short", "overviewShort", "description", "synopsis", "summary")
         val year = AniziumApi.int(root, "year", "release_year", "releaseYear")
@@ -142,7 +163,10 @@ class Anizium : MainAPI() {
         val tmdb = AniziumApi.text(root, "tmdb_id", "tmdbId", "tmdb") ?: ""
         val episodes = buildEpisodes(root, animeId, tmdb)
 
-        return if (type.contains("movie") || type == "film") {
+        val isMovie = AniziumApi.bool(root, "isMovie", "is_movie") == true ||
+            type.contains("movie") || type == "film"
+
+        return if (isMovie) {
             val ref = EpisodeRef(animeId, tmdb, 1, 1, null, true)
             newMovieLoadResponse(title, url, TvType.AnimeMovie, mapper.writeValueAsString(ref)) {
                 posterUrl = poster
@@ -213,20 +237,37 @@ class Anizium : MainAPI() {
         callback: (ExtractorLink) -> Unit,
     ): Boolean {
         val ref = runCatching { mapper.readValue(data, EpisodeRef::class.java) }.getOrNull() ?: return false
-        val ids = listOfNotNull(ref.animeId, ref.episodeId).distinct()
         val seenLinks = mutableSetOf<String>()
         val seenSubtitles = mutableSetOf<String>()
         var emitted = false
 
-        for (id in ids) {
-            val encoded = AniziumApi.encode(id)
-            val paths = listOf(
-                "/anime/source?id=$encoded&season=${ref.season}&episode=${ref.episode}",
-                "/anime/source?anime_id=$encoded&season=${ref.season}&episode=${ref.episode}",
-                "/anime/bulk-source?id=$encoded&season=${ref.season}&episode=${ref.episode}",
-                "/anime/bulk-source?anime_id=$encoded&season=${ref.season}&episode=${ref.episode}",
+        // WioAnime's working Anizium provider requests both source pools explicitly.
+        for (path in sourcePaths(ref)) {
+            val node = AniziumApi.getJson(path) ?: continue
+            if (emitApiSources(node, seenLinks, seenSubtitles, subtitleCallback, callback)) emitted = true
+        }
+
+        // The official 2.1.0 app also exposes bulk-source; keep it as a second source path
+        // so additional servers are not lost when the regular endpoint returns only one.
+        val encodedAnimeId = AniziumApi.encode(ref.animeId)
+        val episodeParams = if (ref.movie) "" else "&season=${ref.season}&episode=${ref.episode}"
+        val bulkPaths = listOf(
+            "/anime/bulk-source?id=$encodedAnimeId$episodeParams",
+            "/anime/bulk-source?id=$encodedAnimeId&site=main$episodeParams",
+        )
+        for (path in bulkPaths) {
+            val node = AniziumApi.getJson(path) ?: continue
+            if (emitApiSources(node, seenLinks, seenSubtitles, subtitleCallback, callback)) emitted = true
+        }
+
+        // Older API deployments sometimes accept the episode ID instead of the anime ID.
+        if (!emitted && !ref.episodeId.isNullOrBlank() && ref.episodeId != ref.animeId) {
+            val episodeId = AniziumApi.encode(ref.episodeId)
+            val legacyPaths = listOf(
+                "/anime/source?id=$episodeId&season=${ref.season}&episode=${ref.episode}",
+                "/anime/bulk-source?id=$episodeId&season=${ref.season}&episode=${ref.episode}",
             )
-            for (path in paths) {
+            for (path in legacyPaths) {
                 val node = AniziumApi.getJson(path) ?: continue
                 if (emitApiSources(node, seenLinks, seenSubtitles, subtitleCallback, callback)) emitted = true
             }
@@ -234,38 +275,60 @@ class Anizium : MainAPI() {
         return emitted
     }
 
+    internal fun sourcePaths(ref: EpisodeRef): List<String> {
+        val id = AniziumApi.encode(ref.animeId)
+        val episodeParams = if (ref.movie) "" else "&season=${ref.season}&episode=${ref.episode}"
+        val base = "/anime/source?id=$id&site=main&admin=true"
+        return listOf("1", "2").map { server -> "$base$episodeParams&server=$server" }
+    }
+
     private fun extractItems(root: JsonNode): List<JsonNode> {
-        val direct = collectArrays(root, "items", "results", "animes", "anime", "episodes", "data", "list", "content")
+        val direct = collectArrays(
+            root, "items", "results", "animes", "anime", "episodes", "data", "list", "content",
+            "contents", "series", "movies", "special_list",
+        )
         if (direct.isNotEmpty()) return direct
         val page = root.get("page")
-        val nested = collectArrays(page, "data", "items", "results", "animes", "anime", "episodes", "list", "content")
+        val nested = collectArrays(
+            page, "data", "items", "results", "animes", "anime", "episodes", "list", "content",
+        )
         if (nested.isNotEmpty()) return nested
         return AniziumApi.findFirstArray(root)
     }
 
     private fun JsonNode.asSearchResponse(): SearchResponse? {
-        val source = listOf("anime", "show", "series", "item").asSequence()
+        val source = listOf("anime", "show", "series", "item", "content").asSequence()
             .mapNotNull { get(it) }.firstOrNull { it.isObject } ?: this
         val title = AniziumApi.text(
-            source, "name", "title", "animeName", "anime_name", "original_name", "originalName", "name_jp", "nameJp",
+            source, "name_tr", "nameTr", "name", "title", "animeName", "anime_name",
+            "original_name", "originalName", "name_jp", "nameJp",
         ) ?: AniziumApi.text(
-            this, "name", "title", "animeName", "anime_name", "original_name", "originalName", "name_jp", "nameJp",
+            this, "name_tr", "nameTr", "name", "title", "animeName", "anime_name",
+            "original_name", "originalName", "name_jp", "nameJp",
         ) ?: return null
-        val id = AniziumApi.text(source, "ID", "id", "animeId", "anime_id", "slug", "animeSlug", "anime_slug")
-            ?: AniziumApi.text(this, "ID", "id", "animeId", "anime_id", "slug", "animeSlug", "anime_slug")
-            ?: return null
+        val id = AniziumApi.text(
+            source, "content_id", "contentId", "ID", "id", "animeId", "anime_id", "slug", "animeSlug", "anime_slug",
+        ) ?: AniziumApi.text(
+            this, "content_id", "contentId", "ID", "id", "animeId", "anime_id", "slug", "animeSlug", "anime_slug",
+        ) ?: return null
         val href = if (id.startsWith("http")) id else "$mainUrl/anime/$id"
         val poster = AniziumApi.text(
             source, "poster", "posterUrl", "poster_url", "image", "cover", "coverUrl", "cover_url",
-            "mobile_poster_link", "mobilePosterLink", "anime_poster", "animePoster",
+            "mobile_poster_link", "mobilePosterLink", "anime_poster", "animePoster", "banner",
+            "details_banner", "banner_link",
         ) ?: AniziumApi.text(
             this, "poster", "posterUrl", "poster_url", "image", "cover", "coverUrl", "cover_url",
-            "mobile_poster_link", "mobilePosterLink", "anime_poster", "animePoster",
+            "mobile_poster_link", "mobilePosterLink", "anime_poster", "animePoster", "banner",
+            "details_banner", "banner_link",
         )
-        val type = (AniziumApi.text(source, "type", "mediaType", "media_type", "contentType", "content_type", "anime_type")
-            ?: AniziumApi.text(this, "type", "mediaType", "media_type", "contentType", "content_type", "anime_type")
-            ?: "series").lowercase()
-        return if (type.contains("movie") || type == "film") {
+        val type = (AniziumApi.text(
+            source, "content_type", "contentType", "type", "mediaType", "media_type", "anime_type",
+        ) ?: AniziumApi.text(
+            this, "content_type", "contentType", "type", "mediaType", "media_type", "anime_type",
+        ) ?: "series").lowercase()
+        val isMovie = AniziumApi.bool(source, "isMovie", "is_movie") == true ||
+            AniziumApi.bool(this, "isMovie", "is_movie") == true
+        return if (isMovie || type.contains("movie") || type == "film") {
             newMovieSearchResponse(title, href, TvType.AnimeMovie) { posterUrl = poster }
         } else {
             newAnimeSearchResponse(title, href, TvType.Anime) { posterUrl = poster }
