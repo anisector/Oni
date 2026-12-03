@@ -1,7 +1,7 @@
-// v38: official API host priority, home sections and multi-server source requests.
-version = 38
+// v39: home and calendar artwork mapping with v38 playback preserved.
+version = 39
 cloudstream {
-    description = "Anizium provider - official API host, home/catalog parsing and multi-server playback sources"
+    description = "Anizium provider - home/calendar artwork parsing and multi-server playback sources"
     authors = listOf("kerimmkirac", "ByAyzen", "anisector")
     status = 1
     tvTypes = listOf("Anime", "AnimeMovie")
