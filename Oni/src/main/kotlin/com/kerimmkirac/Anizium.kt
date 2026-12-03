@@ -185,7 +185,7 @@ class Anizium : MainAPI() {
     internal fun buildEpisodes(root: JsonNode, animeId: String, tmdb: String): List<Episode> {
         val out = mutableListOf<Episode>()
         val seen = mutableSetOf<String>()
-        val seasons = collectArrays(root, "seasons", "season_list", "seasonList")
+        val seasons = collectArrays(root, "seasons", "seasonsArray", "season_list", "seasonList")
 
         for (seasonNode in seasons) {
             val seasonNo = AniziumApi.int(seasonNode, "number", "season", "seasonNumber", "season_number") ?: 1
@@ -217,11 +217,13 @@ class Anizium : MainAPI() {
         tmdb: String,
         seasonNo: Int,
     ) {
-        val epNo = AniziumApi.int(node, "number", "episode", "episodeNumber", "episode_number") ?: 0
+        val epNo = AniziumApi.int(node, "number", "episode", "episodeNumber", "episode_number", "episodeNo", "eNum") ?: 0
         val epId = AniziumApi.text(node, "ID", "id", "episodeId", "episode_id")
         val key = "$seasonNo:$epNo:${epId.orEmpty()}"
         if (!seen.add(key)) return
-        val title = AniziumApi.text(node, "name", "title", "episodeTitle", "episode_name") ?: "Bölüm $epNo"
+        val title = AniziumApi.text(
+            node, "name_tr", "nameTr", "name", "title", "episodeTitle", "episode_name", "epName",
+        ) ?: "Bölüm $epNo"
         val ref = EpisodeRef(animeId, tmdb, seasonNo, epNo, epId, false)
         target.add(newEpisode(mapper.writeValueAsString(ref)) {
             name = title
@@ -253,7 +255,7 @@ class Anizium : MainAPI() {
         val episodeParams = if (ref.movie) "" else "&season=${ref.season}&episode=${ref.episode}"
         val bulkPaths = listOf(
             "/anime/bulk-source?id=$encodedAnimeId$episodeParams",
-            "/anime/bulk-source?id=$encodedAnimeId&site=main$episodeParams",
+            "/anime/bulk-source?id=$encodedAnimeId&site=main&admin=true$episodeParams",
         )
         for (path in bulkPaths) {
             val node = AniziumApi.getJson(path) ?: continue
