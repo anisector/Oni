@@ -140,19 +140,25 @@ class Anizium : MainAPI() {
             ?: url.substringAfterLast('/').substringBefore('?').takeIf { it.isNotBlank() }
             ?: return null
         val encoded = AniziumApi.encode(animeId)
-        val detailCandidates = listOf(
+        var detailNode: JsonNode? = null
+        val detailPaths = listOf(
             "/anime/get?id=$encoded",
             "/anime/series?id=$encoded",
             "/anime/get?anime_id=$encoded",
             "/anime/series?anime_id=$encoded",
-        ).mapNotNull { AniziumApi.getJson(it) }
-        val node = detailCandidates.firstOrNull { candidate ->
+        )
+        for (path in detailPaths) {
+            val candidate = AniziumApi.getJson(path) ?: continue
             val candidateRoot = AniziumApi.unwrap(candidate)
-            AniziumApi.text(
-                candidateRoot, "name_tr", "nameTr", "name", "title", "animeName", "anime_name", "name_jp", "nameJp",
-            ) != null
-        } ?: return null
-        val root = AniziumApi.unwrap(node)
+            if (AniziumApi.text(
+                    candidateRoot, "name_tr", "nameTr", "name", "title", "animeName", "anime_name", "name_jp", "nameJp",
+                ) != null
+            ) {
+                detailNode = candidate
+                break
+            }
+        }
+        val root = detailNode?.let { AniziumApi.unwrap(it) } ?: return null
 
         val title = AniziumApi.text(
             root, "name_tr", "nameTr", "name", "title", "animeName", "anime_name",
